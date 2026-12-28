@@ -181,9 +181,36 @@ public class MemoryBlockHelper
           MemoryBlock currentBlock = memory.getBlock(writePtr);
 
           if (currentBlock == null) {
-            Msg.error(this, String.format("%s: No existing MPU block found for address write at %s",
-                  name, writePtr));
-            return false;
+            /* This happens on some old korean images, the TOC is larger than the MPU
+             * section, meaning we have a TOC interval which is not mapped in memory.
+             *
+             * Struggle to see how this works in reality, but the region does contain
+             * some sensible code so let's say the TOC wins and we just put the interval
+             * in a new RWX segment.
+             */
+            long holeSize = uncoveredLength(writePtr, dataSize - dataPtr);
+
+            if (holeSize <= 0) {
+              Msg.error(this, String.format("%s: No existing MPU block found for address write at %s",
+                    name, writePtr));
+              return false;
+            }
+
+            String holeName = String.format("%s_%d_UNMAPPED", name, chunkNum);
+            Msg.warn(this, String.format("%s: No MPU block covers [%s - %s]; backing it with %s (RWX)",
+                  name, writePtr, writePtr.add(holeSize - 1), holeName));
+
+            if (!addUninitializedBlock(holeName, writePtr.getOffset() - this.baseAddress,
+                  holeSize, true, true, true))
+              return false;
+
+            currentBlock = memory.getBlock(writePtr);
+
+            if (currentBlock == null) {
+              Msg.error(this, String.format("%s: Failed to back unmapped range at %s",
+                    name, writePtr));
+              return false;
+            }
           }
 
           if (currentBlock.getStart().compareTo(writePtr) != 0) {
@@ -241,6 +268,33 @@ public class MemoryBlockHelper
         }
 
         return true;
+    }
+
+    /* How many of the next `wanted` bytes starting at `start` no memory block covers.
+     * Stops at the next existing block so a hole is backed without overlapping it.
+     */
+    private long uncoveredLength(Address start, long wanted)
+    {
+        Memory memory = this.program.getMemory();
+
+        if (memory.getBlock(start) != null)
+          return 0;
+
+        MemoryBlock next = null;
+
+        for (MemoryBlock block : memory.getBlocks()) {
+          if (block.getStart().compareTo(start) <= 0)
+            continue;
+          if (next == null || block.getStart().compareTo(next.getStart()) < 0)
+            next = block;
+        }
+
+        if (next == null)
+          return wanted;
+
+        long untilNext = next.getStart().subtract(start);
+
+        return Math.min(wanted, untilNext);
     }
 
     private String memoryPermissions(MemoryBlock block)

@@ -146,6 +146,22 @@ public class ShannonLoader extends BinaryLoader
               "# and 0x20800000 are confirmed by scatterload copying executable content there.",
               "\\x1c # matches the size code of 0x8000"
               )
+            ),
+            new PatternEntry(String.join("\n",
+              "# Korean SKU family (SM-A800S, SHV-E275S).",
+              "# MAIN loads at 0x40000000 and the table opens with a 4 KB guard region at",
+              "# address 0 rather than the 0x8000 region the patterns above expect, so slot 0",
+              "# carries a different size code. Slot 1 covers a peripheral window at",
+              "# 0x30000000 instead of the Cortex-R TCM, which this family places in slot 5.",
+              "\\x00\\x00\\x00\\x00 # matches a slot ID of 0",
+              "\\x00\\x00\\x00\\x00 # matches a base address of 0x00000000",
+              "\\x16\\x00\\x00\\x00 # matches a size code of 0x1000 bytes",
+              "(....){6} # matches 6 arbitrary 4-byte values",
+              "\\x01\\x00\\x00\\x00 # matches an enable of 1",
+              "\\x01\\x00\\x00\\x00 # matches the next entry slot ID of 1",
+              "\\x00\\x00\\x00\\x30 # matches address 0x30000000",
+              "\\x36 # matches the size code of 0x10000000"
+              )
             )
           )
         ),
